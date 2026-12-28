@@ -8,8 +8,8 @@ final class MenuBar {
     private var screenItem = NSMenuItem()
 
     init(target: AppCore) {
-        let image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "MacShot")
-        image?.isTemplate = true
+        let image = NSImage(named: "MenuBarIcon")
+        image?.accessibilityDescription = "MacShot"
         item.button?.image = image
         item.button?.toolTip = "MacShot"
         rebuild(target: target)
