@@ -1,0 +1,6 @@
+"Captura la pantalla con ${applicationName}" = "Capture the screen with ${applicationName}";
+"Haz una captura de pantalla con ${applicationName}" = "Take a screenshot with ${applicationName}";
+"Captura la pantalla completa con ${applicationName}" = "Capture the full screen with ${applicationName}";
+"Captura una región con ${applicationName}" = "Capture a region with ${applicationName}";
+"Selecciona un área con ${applicationName}" = "Select an area with ${applicationName}";
+"Captura parte de la pantalla con ${applicationName}" = "Capture part of the screen with ${applicationName}";
