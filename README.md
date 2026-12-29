@@ -29,6 +29,7 @@ Abrí `MacShot.app` y buscá la cámara en la barra de menú. Podés compilarla 
 | --- | --- |
 | Capturar una región | ⌃⇧4 |
 | Capturar pantalla completa | ⌃⇧3 |
+| Capturar con temporizador | ⌃⇧S, luego 1–9 o 0 |
 | Cancelar una selección | Esc |
 | Abrir Preferencias | ⌘, |
 | Pegar una foto en el editor | ⌘V |
@@ -38,6 +39,14 @@ Abrí `MacShot.app` y buscá la cámara en la barra de menú. Podés compilarla 
 | Cerrar y copiar | ⌘W o Listo |
 
 El cierre copia la captura editada al portapapeles y reemplaza su contenido. Para conservar un archivo, usá ⌘S. MacShot crea `~/Desktop/shortcuts/` al guardar o abrir la carpeta por primera vez y usa un nombre único para cada PNG. Elegí otra ubicación en **Preferencias → General**.
+
+### Capturar un menú con temporizador
+
+Si ya usás el atajo de región, pulsá un número cuando aparezca el selector, antes de arrastrar. Por ejemplo, si asignaste **⌘S** a región, soltá **⌘S** y pulsá **5**. Sin número, el arrastre sigue capturando una región.
+
+Pulsá **⌃⇧S**, soltá las teclas y pulsá **5** para tener cinco segundos. Abrí el menú que querés capturar y dejá el puntero en ese monitor. MacShot captura la pantalla completa al terminar la cuenta atrás y después abre el editor. Usá **Recortar** para quedarte solo con el menú.
+
+También podés elegir **Capturar con temporizador** en la barra de menú. Elegí de 1 a 9 segundos o pulsá 0 para 10. Esc cierra el selector. Para cancelar la cuenta atrás, repetí el atajo o elegí **Cancelar temporizador**. Podés cambiar el atajo en **Preferencias → Atajos**. Asignarle ⌘S reemplaza Guardar en otras apps.
 
 ### Homebrew
 
@@ -130,6 +139,7 @@ Open `MacShot.app` and look for the camera in the menu bar. See [Development](#d
 | --- | --- |
 | Capture a region | ⌃⇧4 |
 | Capture full screen | ⌃⇧3 |
+| Timed screenshot | ⌃⇧S, then 1–9 or 0 |
 | Cancel a selection | Esc |
 | Open Settings | ⌘, |
 | Paste a photo in the editor | ⌘V |
@@ -139,6 +149,14 @@ Open `MacShot.app` and look for the camera in the menu bar. See [Development](#d
 | Close and copy | ⌘W or Done |
 
 Closing the editor replaces the clipboard contents with the edited screenshot. Press ⌘S to keep a file. MacShot creates `~/Desktop/shortcuts/` on first save or when opening the folder and picks a unique filename for each PNG. Change the location in **Settings → General**.
+
+### Capture a menu with the timer
+
+If you already use the region shortcut, press a number when the selection overlay appears, before dragging. For example, if you mapped **⌘S** to region capture, release **⌘S** and press **5**. Dragging without a number still captures a region.
+
+Press **⌃⇧S**, release the keys, then press **5** for five seconds. Open the menu you want to capture and leave the pointer on that display. When the countdown ends, MacShot captures the full display before opening the editor. Use **Crop** to keep just the menu.
+
+You can also choose **Timed screenshot** from the menu bar. Choose 1–9 seconds or press 0 for 10. Esc dismisses the picker. To stop the countdown, repeat the shortcut or choose **Cancel timer**. Customize the shortcut in **Settings → Shortcuts**. Assigning ⌘S takes over Save in other apps.
 
 ### Install with Homebrew
 

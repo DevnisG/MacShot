@@ -26,6 +26,8 @@ final class AppCore: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var editors: [EditorWindowController] = []
     private var preferences: NSWindowController?
     private var capturing = false
+    private var timerPanel: DelayPanel?
+    private var timerTask: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
@@ -72,6 +74,7 @@ final class AppCore: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func captureRegion() { startCapture(.region, fromMenu: true) }
     @objc func captureFullScreen() { startCapture(.fullScreen, fromMenu: true) }
+    @objc func captureWithTimer() { startCapture(.timed, fromMenu: true) }
 
     private enum RequestError: LocalizedError {
         case unavailable, busy, denied
@@ -90,15 +93,37 @@ final class AppCore: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         try await core.capture(action, delay: .milliseconds(350))
     }
 
-    private func startCapture(_ action: CaptureAction, fromMenu: Bool) {
-        Task { @MainActor in
-            do { try await capture(action, delay: fromMenu ? .milliseconds(100) : .zero) } catch RequestError.denied {
+    private func startCapture(_ action: CaptureAction, fromMenu: Bool, seconds: Int? = nil) {
+        if timerTask != nil, action == .timed || action == .region {
+            cancelTimer()
+            return
+        }
+        guard !capturing else { return }
+        let task = Task { @MainActor in
+            defer { if action == .timed { timerTask = nil } }
+            do {
+                try await capture(action, delay: fromMenu ? .milliseconds(100) : .zero, seconds: seconds)
+            } catch RequestError.denied {
                 PermissionsManager.explainDenied()
             } catch RequestError.busy { return } catch is CancellationError { return } catch { showError(error) }
         }
+        if action == .timed { timerTask = task }
     }
 
-    private func capture(_ action: CaptureAction, delay: Duration) async throws {
+    private func cancelTimer() {
+        timerTask?.cancel()
+        timerPanel?.finish(nil)
+    }
+
+    private func chooseDelay() async throws -> Int {
+        guard let screen = CaptureEngine.screenAtPointer() else { throw CaptureFailure.noDisplay }
+        let panel = DelayPanel()
+        timerPanel = panel
+        defer { timerPanel = nil }
+        return try await panel.choose(on: screen)
+    }
+
+    private func capture(_ action: CaptureAction, delay: Duration, seconds: Int? = nil) async throws {
         guard !capturing else { throw RequestError.busy }
         capturing = true
         do {
@@ -112,22 +137,33 @@ final class AppCore: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             case .region:
                 overlay.begin { [weak self] selection in
                     guard let self else { return }
-                    guard let selection else {
+                    switch selection {
+                    case nil:
                         self.capturing = false
-                        return
-                    }
-                    Task { @MainActor in
-                        defer { self.capturing = false }
-                        do {
-                            try await Task.sleep(for: .milliseconds(130))
-                            let image = try await CaptureEngine.capture(region: selection)
-                            self.showEditor(image)
-                        } catch { self.showError(error) }
+                    case .timed(let seconds):
+                        self.capturing = false
+                        self.startCapture(.timed, fromMenu: false, seconds: seconds)
+                    case .region(let rect):
+                        Task { @MainActor in
+                            defer { self.capturing = false }
+                            do {
+                                try await Task.sleep(for: .milliseconds(130))
+                                let image = try await CaptureEngine.capture(region: rect)
+                                self.showEditor(image)
+                            } catch { self.showError(error) }
+                        }
                     }
                 }
-            case .fullScreen:
+            case .fullScreen, .timed:
+                if action == .timed {
+                    let interval: Int
+                    if let seconds { interval = seconds } else { interval = try await chooseDelay() }
+                    try await CaptureDelay.wait(seconds: interval) { menuBar?.showCountdown($0, settings: settings) }
+                }
+                try Task.checkCancellation()
                 guard let screen = CaptureEngine.screenAtPointer() else { throw CaptureFailure.noDisplay }
                 let image = try await CaptureEngine.capture(region: screen.frame)
+                try Task.checkCancellation()
                 showEditor(image)
                 capturing = false
             }
@@ -266,6 +302,7 @@ final class AppCore: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        cancelTimer()
         overlay.cancel()
 
         let active = activeEditor

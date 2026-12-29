@@ -176,6 +176,8 @@ struct SettingsView: View {
                 shortcutRow(.region)
                 Divider()
                 shortcutRow(.fullScreen)
+                Divider()
+                shortcutRow(.timed)
             }
             if store.recording != nil {
                 HStack(spacing: 6) {
@@ -223,7 +225,9 @@ struct SettingsView: View {
         let editing = store.recording == action
         let shortcut = editing ? store.draft : store.shortcut(for: action)
         return HStack(spacing: 10) {
-            rowTitle(action.title, action.icon, action == .region ? .blue : .indigo)
+            rowTitle(
+                action.title, action.icon, action == .timed ? .orange : (action == .region ? .blue : .indigo),
+                detail: action == .timed ? L10n.text("Soltá el atajo y pulsá un número. 0 son 10 segundos.") : nil)
             Spacer()
             Button {
                 if editing { store.cancelRecording() } else { store.beginRecording(action) }

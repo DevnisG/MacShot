@@ -1,5 +1,47 @@
 import AppKit
+import Carbon
 import ScreenCaptureKit
+
+enum CaptureDelay {
+    static let choices = 1...10
+
+    static func seconds(keyCode: UInt16) -> Int? {
+        switch Int(keyCode) {
+        case kVK_ANSI_1, kVK_ANSI_Keypad1: 1
+        case kVK_ANSI_2, kVK_ANSI_Keypad2: 2
+        case kVK_ANSI_3, kVK_ANSI_Keypad3: 3
+        case kVK_ANSI_4, kVK_ANSI_Keypad4: 4
+        case kVK_ANSI_5, kVK_ANSI_Keypad5: 5
+        case kVK_ANSI_6, kVK_ANSI_Keypad6: 6
+        case kVK_ANSI_7, kVK_ANSI_Keypad7: 7
+        case kVK_ANSI_8, kVK_ANSI_Keypad8: 8
+        case kVK_ANSI_9, kVK_ANSI_Keypad9: 9
+        case kVK_ANSI_0, kVK_ANSI_Keypad0: 10
+        default: nil
+        }
+    }
+
+    @MainActor
+    static func wait(seconds: Int, update: (Int?) -> Void) async throws {
+        guard choices.contains(seconds) else { throw CancellationError() }
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(seconds)
+        do {
+            for remaining in (1...seconds).reversed() {
+                try Task.checkCancellation()
+                update(remaining)
+                let next = deadline - .seconds(remaining - 1)
+                try await clock.sleep(until: remaining == 1 ? next - .milliseconds(120) : next)
+            }
+        } catch {
+            update(nil)
+            throw error
+        }
+        update(nil)
+        try await clock.sleep(until: deadline)
+        try Task.checkCancellation()
+    }
+}
 
 enum CaptureFailure: LocalizedError {
     case noDisplay, invalidRegion

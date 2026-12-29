@@ -3,7 +3,7 @@ import ImageIO
 
 @main
 struct SmokeTests {
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
         var checks = 0
         func check(_ condition: @autoclosure () -> Bool, _ message: String) {
             guard condition() else { fatalError("FAILED: " + message) }
@@ -234,6 +234,35 @@ struct SmokeTests {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = SettingsStore(defaults: defaults)
+        check(store.shortcut(for: .timed).display == "⌃⇧S" && !Hotkey.timed.matchesSave, "timer preserves Command-S")
+        let row: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25, 29]
+        let pad: [UInt16] = [83, 84, 85, 86, 87, 88, 89, 91, 92, 82]
+        for keys in [row, pad] {
+            check(keys.compactMap { CaptureDelay.seconds(keyCode: $0) } == Array(1...10), "timer digits 1–9 and 0")
+        }
+        check(CaptureDelay.seconds(keyCode: 53) == nil && CaptureDelay.seconds(keyCode: 1) == nil, "non-digit ignored")
+        var ticks: [Int?] = []
+        let started = ContinuousClock.now
+        try await CaptureDelay.wait(seconds: 2) { ticks.append($0) }
+        check(ContinuousClock.now - started >= .seconds(2), "timer waits for its deadline")
+        check(ticks == [2, 1, nil], "countdown resets the status icon before capture")
+        ticks.removeAll()
+        let timer = Task { @MainActor in
+            try await CaptureDelay.wait(seconds: 10) { remaining in
+                ticks.append(remaining)
+                if remaining == 10 { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+        }
+        do {
+            try await timer.value
+            fatalError("cancelled timer completed")
+        } catch is CancellationError {
+            check(ticks == [10, nil], "cancellation clears countdown without firing")
+        }
+        do {
+            try await CaptureDelay.wait(seconds: 0) { _ in fatalError("invalid interval started") }
+            fatalError("invalid interval accepted")
+        } catch is CancellationError { check(true, "timer rejects invalid interval") }
         check(
             store.soundEnabled && store.selectedSound == .tink && store.language == .spanish,
             "default sound and language")
@@ -257,21 +286,31 @@ struct SmokeTests {
         try store.setShortcut(letter, action: .region)
         check(installed == letter && store.shortcut(for: .region) == letter, "shortcut registration callback")
         try store.setShortcut(spanish, action: .fullScreen)
+        try store.setShortcut(alternate, action: .timed)
         let restored = SettingsStore(defaults: defaults)
         check(
-            restored.regionHotkey == letter && restored.fullHotkey == spanish,
-            "both keyboard shortcuts restored independently")
+            restored.shortcut(for: .region) == letter && restored.shortcut(for: .fullScreen) == spanish
+                && restored.shortcut(for: .timed) == alternate,
+            "three keyboard shortcuts restored independently")
+        for action in [CaptureAction.region, .fullScreen] {
+            do {
+                try store.setShortcut(alternate, action: action)
+                fatalError("timer conflict accepted")
+            } catch HotkeyError.duplicate {
+                check(store.shortcut(for: action) == restored.shortcut(for: action), "timer shortcut collision rejected")
+            }
+        }
         do {
             try store.setShortcut(letter, action: .fullScreen)
             fatalError("duplicate accepted")
-        } catch HotkeyError.duplicate { check(store.fullHotkey == spanish, "conflict keeps original shortcut") }
+        } catch HotkeyError.duplicate { check(store.shortcut(for: .fullScreen) == spanish, "conflict keeps original shortcut") }
         store.updateHotkey = { _, _ in throw HotkeyError.unavailable(-1) }
         do {
             try store.setShortcut(.region, action: .region)
             fatalError("failed registration persisted")
         } catch HotkeyError.unavailable {
             check(
-                SettingsStore(defaults: defaults).regionHotkey == letter,
+                SettingsStore(defaults: defaults).shortcut(for: .region) == letter,
                 "failed registration leaves saved shortcut intact")
         }
 

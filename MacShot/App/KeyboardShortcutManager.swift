@@ -4,10 +4,36 @@ import Carbon
 enum CaptureAction: UInt32, CaseIterable, Identifiable {
     case region = 1
     case fullScreen = 2
+    case timed = 3
     var id: UInt32 { rawValue }
-    var icon: String { self == .region ? "rectangle.dashed" : "display" }
-    var initial: Hotkey { self == .region ? .region : .fullScreen }
-    var title: String { self == .region ? L10n.text("Capturar región") : L10n.text("Capturar pantalla completa") }
+    var icon: String {
+        switch self {
+        case .region: "rectangle.dashed"
+        case .fullScreen: "display"
+        case .timed: "timer"
+        }
+    }
+    var initial: Hotkey {
+        switch self {
+        case .region: .region
+        case .fullScreen: .fullScreen
+        case .timed: .timed
+        }
+    }
+    var title: String {
+        switch self {
+        case .region: L10n.text("Capturar región")
+        case .fullScreen: L10n.text("Capturar pantalla completa")
+        case .timed: L10n.text("Capturar con temporizador")
+        }
+    }
+    var preferenceKey: String {
+        switch self {
+        case .region: "regionHotkey"
+        case .fullScreen: "fullHotkey"
+        case .timed: "timedHotkey"
+        }
+    }
 }
 
 struct Hotkey: Codable, Equatable {
@@ -16,6 +42,7 @@ struct Hotkey: Codable, Equatable {
     var keyLabel: String
     static let region = Hotkey(keyCode: UInt32(kVK_ANSI_4), modifiers: UInt32(controlKey | shiftKey), keyLabel: "4")
     static let fullScreen = Hotkey(keyCode: UInt32(kVK_ANSI_3), modifiers: UInt32(controlKey | shiftKey), keyLabel: "3")
+    static let timed = Hotkey(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(controlKey | shiftKey), keyLabel: "S")
 
     enum Modifier: UInt32, CaseIterable {
         case control = 4096

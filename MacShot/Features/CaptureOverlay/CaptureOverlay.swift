@@ -2,14 +2,109 @@ import AppKit
 import SwiftUI
 
 @MainActor
+final class DelayPanel: NSPanel {
+    private var selection: CheckedContinuation<Int?, Never>?
+    override var canBecomeKey: Bool { true }
+
+    init() {
+        super.init(
+            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
+        isReleasedWhenClosed = false
+        isOpaque = false
+        backgroundColor = .clear
+        hidesOnDeactivate = false
+        level = .popUpMenu
+        animationBehavior = .none
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        let host = NSHostingView(rootView: DelayPicker { [weak self] seconds in self?.finish(seconds) })
+        contentView = host
+        setContentSize(host.fittingSize)
+    }
+
+    func choose(on screen: NSScreen) async throws -> Int {
+        let area = screen.visibleFrame
+        setFrameOrigin(NSPoint(x: area.midX - frame.width / 2, y: area.maxY - frame.height - 42))
+        let seconds = await withCheckedContinuation { continuation in
+            selection = continuation
+            makeKeyAndOrderFront(nil)
+        }
+        guard let seconds else { throw CancellationError() }
+        return seconds
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        guard event.type == .keyDown else { return super.sendEvent(event) }
+        guard !event.isARepeat else { return }
+        if let seconds = CaptureDelay.seconds(keyCode: event.keyCode) {
+            finish(seconds)
+        } else if event.keyCode == 53 {
+            finish(nil)
+        } else {
+            super.sendEvent(event)
+        }
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        finish(nil)
+    }
+
+    func finish(_ seconds: Int?) {
+        guard let selection else { return }
+        self.selection = nil
+        orderOut(nil)
+        selection.resume(returning: seconds)
+    }
+}
+
+private struct DelayPicker: View {
+    let choose: (Int?) -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Label(L10n.text("Pantalla completa en…"), systemImage: "timer").font(.headline)
+                Spacer()
+                Button { choose(nil) } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(L10n.text("Cancelar"))
+            }
+            HStack(spacing: 6) {
+                ForEach(CaptureDelay.choices, id: \.self) { seconds in
+                    Button { choose(seconds) } label: {
+                        Text("\(seconds)").monospacedDigit().frame(minWidth: 16, minHeight: 22)
+                    }
+                    .glassAction()
+                    .accessibilityLabel(String(format: L10n.text("Captura en %d s"), seconds))
+                }
+            }
+            HStack {
+                Text(L10n.text("0 = 10 segundos"))
+                Spacer()
+                Text(L10n.text("Esc para cancelar"))
+            }.font(.callout).foregroundStyle(.secondary)
+        }
+        .fixedSize()
+        .padding(18)
+        .glassSurface(20, glow: 0.25)
+        .padding(8)
+    }
+}
+
+@MainActor
 final class CaptureOverlay {
+    enum Result {
+        case region(CGRect)
+        case timed(Int)
+    }
+
     private var windows: [OverlayPanel] = []
     private var start: CGPoint?
     private var selection: CGRect?
-    private var completion: ((CGRect?) -> Void)?
+    private var completion: ((Result?) -> Void)?
     private var originalApp: NSRunningApplication?
 
-    func begin(completion: @escaping (CGRect?) -> Void) {
+    func begin(completion: @escaping (Result?) -> Void) {
         guard self.completion == nil else { return }
         self.completion = completion
         originalApp = NSWorkspace.shared.frontmostApplication
@@ -68,7 +163,11 @@ final class CaptureOverlay {
             redraw()
             return
         }
-        finish(selection)
+        finish(.region(selection))
+    }
+    func selectDelay(_ seconds: Int) {
+        guard start == nil else { return }
+        finish(.timed(seconds))
     }
     func cancel() { finish(nil) }
     func currentSelection() -> CGRect? { selection }
@@ -78,7 +177,7 @@ final class CaptureOverlay {
             window.contentView?.needsDisplay = true
         }
     }
-    private func finish(_ rect: CGRect?) {
+    private func finish(_ result: Result?) {
         guard let completion else { return }
         self.completion = nil
         NotificationCenter.default.removeObserver(self)
@@ -92,7 +191,7 @@ final class CaptureOverlay {
         selection = nil
         originalApp?.activate(options: [])
         originalApp = nil
-        completion(rect)
+        completion(result)
     }
 }
 
@@ -131,7 +230,13 @@ private final class SelectionView: NSView {
     override func mouseDragged(with event: NSEvent) { overlay?.mouseDragged(NSEvent.mouseLocation) }
     override func mouseUp(with event: NSEvent) { overlay?.mouseUp(NSEvent.mouseLocation) }
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { overlay?.cancel() } else { super.keyDown(with: event) }
+        if event.keyCode == 53 {
+            overlay?.cancel()
+        } else if !event.isARepeat, let seconds = CaptureDelay.seconds(keyCode: event.keyCode) {
+            overlay?.selectDelay(seconds)
+        } else {
+            super.keyDown(with: event)
+        }
     }
     override func cancelOperation(_ sender: Any?) { overlay?.cancel() }
     override func draw(_ dirtyRect: NSRect) {
@@ -176,6 +281,8 @@ private struct SelectionHint: View {
         HStack(spacing: 10) {
             Image(systemName: "rectangle.dashed").foregroundStyle(Color.accentColor)
             Text(L10n.text("Arrastrá para capturar")).fontWeight(.medium)
+            Divider().frame(height: 14)
+            Label(L10n.text("1–9 o 0 para 10 s"), systemImage: "timer")
             Divider().frame(height: 14)
             Text(L10n.text("Esc para cancelar")).foregroundStyle(.secondary)
         }

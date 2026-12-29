@@ -44,8 +44,7 @@ final class SettingsStore: ObservableObject {
     }
 
     @Published private(set) var directory: URL
-    @Published private(set) var regionHotkey: Hotkey
-    @Published private(set) var fullHotkey: Hotkey
+    @Published private var shortcuts: [CaptureAction: Hotkey] = [:]
     @Published private(set) var loginStatus: SMAppService.Status = .notRegistered
     @Published var shortcutErrors: [CaptureAction: String] = [:]
     @Published var pane: SettingsPane = .general
@@ -66,27 +65,27 @@ final class SettingsStore: ObservableObject {
         } else {
             directory = StorageManager.defaultDirectory
         }
-        regionHotkey =
-            defaults.data(forKey: "regionHotkey").flatMap { try? JSONDecoder().decode(Hotkey.self, from: $0) }
-            ?? .region
-        fullHotkey =
-            defaults.data(forKey: "fullHotkey").flatMap { try? JSONDecoder().decode(Hotkey.self, from: $0) }
-            ?? .fullScreen
+        for action in CaptureAction.allCases {
+            if let data = defaults.data(forKey: action.preferenceKey),
+                let shortcut = try? JSONDecoder().decode(Hotkey.self, from: data), shortcut.isValid {
+                shortcuts[action] = shortcut
+            }
+        }
         refreshLoginStatus()
     }
-    func shortcut(for action: CaptureAction) -> Hotkey { action == .region ? regionHotkey : fullHotkey }
+    func shortcut(for action: CaptureAction) -> Hotkey { shortcuts[action] ?? action.initial }
     func setDirectory(_ url: URL) {
         directory = url
         defaults.set(url.path, forKey: "captureDirectory")
     }
     func setShortcut(_ hotkey: Hotkey, action: CaptureAction) throws {
         guard hotkey.isValid else { throw HotkeyError.invalid }
-        let other = shortcut(for: action == .region ? .fullScreen : .region)
-        guard !hotkey.sameCombination(as: other) else { throw HotkeyError.duplicate }
+        if CaptureAction.allCases.contains(where: { $0 != action && hotkey.sameCombination(as: shortcut(for: $0)) }) {
+            throw HotkeyError.duplicate
+        }
         try updateHotkey?(action, hotkey)
-        let key = action == .region ? "regionHotkey" : "fullHotkey"
-        defaults.set(try JSONEncoder().encode(hotkey), forKey: key)
-        if action == .region { regionHotkey = hotkey } else { fullHotkey = hotkey }
+        defaults.set(try JSONEncoder().encode(hotkey), forKey: action.preferenceKey)
+        shortcuts[action] = hotkey
         shortcutErrors[action] = nil
     }
     func beginRecording(_ action: CaptureAction) {

@@ -6,11 +6,13 @@ final class MenuBar {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var regionItem = NSMenuItem()
     private var screenItem = NSMenuItem()
+    private var timerItem = NSMenuItem()
+    private let icon = NSImage(named: "MenuBarIcon")
+    private var remaining: Int?
 
     init(target: AppCore) {
-        let image = NSImage(named: "MenuBarIcon")
-        image?.accessibilityDescription = "MacShot"
-        item.button?.image = image
+        icon?.accessibilityDescription = "MacShot"
+        item.button?.image = icon
         item.button?.toolTip = "MacShot"
         rebuild(target: target)
     }
@@ -32,12 +34,14 @@ final class MenuBar {
         screenItem = NSMenuItem(
             title: L10n.text("Capturar pantalla completa"), action: #selector(AppCore.captureFullScreen),
             keyEquivalent: "")
-        for entry in [regionItem, screenItem] {
+        timerItem = NSMenuItem(title: "", action: #selector(AppCore.captureWithTimer), keyEquivalent: "")
+        for entry in [regionItem, screenItem, timerItem] {
             entry.target = target
             menu.addItem(entry)
         }
-        regionItem.image = NSImage(systemSymbolName: "rectangle.dashed", accessibilityDescription: nil)
-        screenItem.image = NSImage(systemSymbolName: "display", accessibilityDescription: nil)
+        regionItem.image = NSImage(systemSymbolName: CaptureAction.region.icon, accessibilityDescription: nil)
+        screenItem.image = NSImage(systemSymbolName: CaptureAction.fullScreen.icon, accessibilityDescription: nil)
+        timerItem.image = NSImage(systemSymbolName: CaptureAction.timed.icon, accessibilityDescription: nil)
         menu.addItem(.separator())
         let folder = NSMenuItem(
             title: L10n.text("Abrir carpeta de capturas"), action: #selector(AppCore.openFolder), keyEquivalent: "")
@@ -64,12 +68,26 @@ final class MenuBar {
         updateShortcuts(target.settings)
     }
 
+    func showCountdown(_ seconds: Int?, settings: SettingsStore) {
+        remaining = seconds
+        if let seconds {
+            let label = String(format: L10n.text("Captura en %d s"), seconds)
+            item.button?.image = NSImage(systemSymbolName: "\(seconds).circle.fill", accessibilityDescription: label)
+            item.button?.toolTip = label
+        } else {
+            item.button?.image = icon
+            item.button?.toolTip = "MacShot"
+        }
+        updateShortcuts(settings)
+    }
+
     func updateShortcuts(_ settings: SettingsStore) {
-        for (action, entry) in [(CaptureAction.region, regionItem), (.fullScreen, screenItem)] {
+        for (action, entry) in [(CaptureAction.region, regionItem), (.fullScreen, screenItem), (.timed, timerItem)] {
             let shortcut = settings.shortcut(for: action)
             let label = shortcut.keyLabel.lowercased()
             let useEquivalent = label.count == 1 && (label.first?.isLetter == true || label.first?.isNumber == true)
-            entry.title = useEquivalent ? action.title : action.title + "   " + shortcut.display
+            let title = action == .timed && remaining != nil ? L10n.text("Cancelar temporizador") : action.title
+            entry.title = useEquivalent ? title : title + "   " + shortcut.display
             entry.keyEquivalent = useEquivalent ? label : ""
             entry.keyEquivalentModifierMask = shortcut.eventFlags
         }
